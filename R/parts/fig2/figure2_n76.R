@@ -83,6 +83,8 @@ meta_final <- st$meta_df %>%
       diff_GroupCase & lfc_GroupCase < 0 ~ "Depleted",
       TRUE ~ "NS"), levels = c("Enriched", "Depleted", "NS")),
     Strong_Hit = !is.na(p_GroupCase) & p_GroupCase < 0.001 & abs(lfc_GroupCase) > 2,
+    # every genome without a GTDB species assignment, whatever rank it resolves to
+    Unassigned = ifelse(blank(Species), "Yes", "No"),
     Label_Text = case_when(
       Is_Novel == "Yes" & !blank(Genus)  ~ paste0(Genus, " sp. (Novel)"),
       Is_Novel == "Yes" & !blank(Family) ~ paste0(Family, " sp. nov. (Novel)"),
@@ -94,8 +96,8 @@ meta_final <- st$meta_df %>%
 # every strong-hit label.  At A4 size, 170 labels are not legible.  For the
 # composite only, label a balanced set of five enriched and five depleted MAGs.
 # A small circular separation guard prevents the strongest members of one dense
-# clade from printing on top of one another. All novel MAGs remain marked by a
-# gold star. This changes annotation density only; tips, rings and tests remain.
+# clade from printing on top of one another. Every MAG without a GTDB species
+# assignment remains marked by a gold star. This changes annotation density only; tips, rings and tests remain.
 select_spaced_labels <- function(d, n_keep = 5, min_tip_gap = 10) {
   d <- d %>% arrange(p_GroupCase, desc(abs(lfc_GroupCase)))
   chosen_id <- character(); chosen_pos <- integer(); n_tip <- length(tr$tip.label)
@@ -122,13 +124,13 @@ meta_final <- meta_final %>%
       TRUE ~ NA_character_))
 
 stopifnot(setequal(meta_final$label, tr$tip.label))
-say(sprintf("tips %d | significant %d (enriched %d, depleted %d) | strong hits %d | novel %d | labelled %d",
+say(sprintf("tips %d | significant %d (enriched %d, depleted %d) | strong hits %d | no GTDB species %d | labelled %d",
             nrow(meta_final), sum(meta_final$diff_GroupCase),
             sum(meta_final$EnrichedStatus == "Enriched"), sum(meta_final$EnrichedStatus == "Depleted"),
-            sum(meta_final$Strong_Hit), sum(meta_final$Is_Novel == "Yes"),
+            sum(meta_final$Strong_Hit), sum(meta_final$Unassigned == "Yes"),
             sum(!is.na(meta_final$Label_Text))))
-say(sprintf("A4 tree labels %d: five spaced enriched plus five spaced depleted; all %d novel MAGs remain starred",
-            sum(!is.na(meta_final$Label_Text_A4)), sum(meta_final$Is_Novel == "Yes")))
+say(sprintf("A4 tree labels %d: five spaced enriched plus five spaced depleted; all %d MAGs without a GTDB species remain starred",
+            sum(!is.na(meta_final$Label_Text_A4)), sum(meta_final$Unassigned == "Yes")))
 
 # Quality tiers over the whole 584-genome catalogue (archaea included), for the
 # tree centre and panel b
@@ -140,9 +142,9 @@ n_total <- nrow(qc_all)
 n_high  <- sum(qc_all$Completeness >= 90 & qc_all$Contamination <= 5, na.rm = TRUE)
 n_med   <- sum(qc_all$Completeness >= 50 & qc_all$Contamination <= 10, na.rm = TRUE) - n_high
 n_named <- sum(!blank(qc_all$Species))
-n_novel <- sum(blank(qc_all$Species) & (!blank(qc_all$Genus) | !blank(qc_all$Family)))
-say(sprintf("catalogue: %d MAGs | high quality %d | medium quality %d | named species %d (%.0f%%) | putative novel %d",
-            n_total, n_high, n_med, n_named, 100 * n_named / n_total, n_novel))
+n_unassigned <- sum(blank(qc_all$Species))
+say(sprintf("catalogue: %d MAGs | high quality %d | medium quality %d | named species %d (%.0f%%) | no GTDB species %d",
+            n_total, n_high, n_med, n_named, 100 * n_named / n_total, n_unassigned))
 
 # ---- a. circular tree (MAG_tree.R lines 305-490) ----------------------------
 
@@ -194,12 +196,12 @@ build_tree_plot <- function(label_col, show_labels = TRUE, ring_gap = NULL, sym 
   }
 
   p_stars_local <- p_labels_local + new_scale_fill() + new_scale("starshape") +
-    geom_star(data = function(d) dplyr::filter(d, Is_Novel == "Yes"),
-              aes(x = x + (max_x * 0.02), y = y, starshape = Is_Novel, fill = Is_Novel),
+    geom_star(data = function(d) dplyr::filter(d, Unassigned == "Yes"),
+              aes(x = x + (max_x * 0.02), y = y, starshape = Unassigned, fill = Unassigned),
               size = 3 * sym, colour = "black", starstroke = 0.5 * sym) +
-    scale_starshape_manual(values = c("Yes" = 1), labels = "Putative novel species", name = NULL,
+    scale_starshape_manual(values = c("Yes" = 1), labels = "No GTDB species", name = NULL,
                            guide = guide_legend(nrow = 1)) +
-    scale_fill_manual(values = c("Yes" = "gold"), labels = "Putative novel species", name = NULL,
+    scale_fill_manual(values = c("Yes" = "gold"), labels = "No GTDB species", name = NULL,
                       guide = guide_legend(nrow = 1))
 
   p_ring1_local <- p_stars_local + new_scale_fill() +
@@ -232,8 +234,8 @@ build_tree_plot <- function(label_col, show_labels = TRUE, ring_gap = NULL, sym 
                         guide = guide_colorbar(direction = "horizontal", title.position = "top",
                                                barwidth = unit(1.4, "cm"), barheight = unit(0.12, "cm"))) +
     annotate("label", x = 0, y = 0, size = 3.2 * sym, linewidth = 0, fill = "white",
-             label = sprintf("%d MAGs\n%d bacterial on tree\nHQ %d | MQ %d\n%d putative novel",
-                             n_total, nrow(meta_final), n_high, n_med, n_novel))
+             label = sprintf("%d MAGs\n%d bacterial on tree\nHQ %d | MQ %d\n%d without GTDB species",
+                             n_total, nrow(meta_final), n_high, n_med, n_unassigned))
 }
 
 p_tree <- build_tree_plot("Label_Text", show_labels = SHOW_STANDALONE_TREE_LABELS)
