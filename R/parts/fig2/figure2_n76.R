@@ -290,7 +290,7 @@ gi <- read_tsv(file.path(INDIR, "instrain_genome_info_76.tsv"), show_col_types =
   mutate(genome = sub("[.]fa$", "", genome))
 smeta <- read.delim(file.path(INDIR, "sample_metadata_76.tsv"), check.names = FALSE) %>%
   transmute(donor = sample, Group = factor(group, levels = c("Control", "Case")))
-gtax <- qc_all %>% transmute(genome = Genome_ID, Phylum, Family)
+gtax <- qc_all %>% transmute(genome = sub("[.]fa$", "", Genome_ID), Phylum, Family)
 
 ok_s <- gi %>% left_join(smeta, by = "donor") %>%
   filter(coverage >= MIN_COV, breadth_minCov >= MIN_BREADTH, !is.na(nucl_diversity))

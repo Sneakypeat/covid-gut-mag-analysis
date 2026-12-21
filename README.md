@@ -38,7 +38,7 @@ were written as standalone scripts and reuse short names such as `pA` and
 | `R/figure1.R` … `figure4.R` | the four entry points |
 | `R/config.R`, `R/common.R` | paths, and the shared transparent-canvas theme |
 | `R/parts/fig1` … `fig4` | the analysis steps each figure runs |
-| `python/` | supplementary-table assembly, the KEGG module builder, the genome trait builder, the MICOM collector, and the two HMP2 external-validation tests |
+| `python/` | supplementary-table assembly (Tables S1 to S6, and the donor and sample characteristics of Table S7), the KEGG module builder, the genome trait builder, the MICOM collector, and the two HMP2 external-validation tests |
 | `metabolic_support/` | the support graph behind the acid-requirement row of Figure 4e, the genome trait calls, and their tests |
 
 

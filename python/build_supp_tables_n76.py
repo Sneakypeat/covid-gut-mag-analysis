@@ -190,12 +190,9 @@ TABLES = {
          "Guild count across parameter settings and seeds"),
         ("ARI_matrix", "supp_fig/tables/SuppFig5_ari_matrix_n76.csv",
          "Pairwise ARI between all partitioning methods"),
-        ("MGE_per_MAG", "mge/mge_per_mag_annotated_n76.tsv",
-         "Mobile genetic element content per MAG"),
-        ("MGE_phyloglm", "mge/mge_phyloglm_models_n76.csv",
-         "Phylogenetic regression of enrichment on MGE content"),
-        ("COPTR_replication", "coptr/coptr_mag_tests.tsv",
-         "Peak-to-trough replication rate per MAG"),
+        # The MGE and COPTR result files are archived with the deposit but are not
+        # part of the supplementary tables, which carry only analyses reported in
+        # the manuscript.
     ],
 }
 
@@ -263,6 +260,41 @@ def strip_paths(df):
     return df
 
 
+
+def add_profile_group(df):
+    """Label CAMPER modules whose per-MAG completeness profiles are identical.
+
+    The significant modules collapse to fewer distinct profiles than modules.
+    This column names the group a module belongs to, so duplicate sets are
+    readable from the table. Modules with a unique profile read "unique";
+    modules that are not significant read "not_tested".
+    """
+    matrix = os.path.join(N76, "fig4", "camper_module_completeness_n76.tsv")
+    if not os.path.exists(matrix) or "module" not in df.columns:
+        return df
+    mat = pd.read_csv(matrix, sep="\t", low_memory=False)
+    sig = set(df.loc[pd.to_numeric(df["q"], errors="coerce") < 0.05, "module"])
+    mags = sorted(mat["MAG"].astype(str).unique())
+    wide = (mat.assign(MAG=mat["MAG"].astype(str))
+               .pivot_table(index="module", columns="MAG",
+                            values="completeness", aggfunc="first")
+               .reindex(columns=mags))
+    profiles = {}
+    for module in sig:
+        if module in wide.index:
+            profiles.setdefault(tuple(wide.loc[module].tolist()), []).append(module)
+    groups = sorted((sorted(v) for v in profiles.values() if len(v) > 1),
+                    key=lambda v: (-len(v), v[0]))
+    label = {}
+    for i, members in enumerate(groups, 1):
+        for module in members:
+            label[module] = "group_%d_n%d" % (i, len(members))
+    df = df.copy()
+    df["profile_group"] = [
+        label.get(m, "unique" if m in sig else "not_tested") for m in df["module"]]
+    return df
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default=os.path.join(N76, "supp_tables"))
@@ -281,6 +313,8 @@ def main():
                 missing.append((book, sheet, rel))
                 continue
             df = read_any(src)
+            if sheet == "Module_tests":
+                df = add_profile_group(df)
             frames.append((sheet, df))
             rows.append({"Sheet": sheet, "Contents": desc,
                          "Source file": rel, "Rows": len(df),

@@ -17,6 +17,7 @@ PARTS <- c(
   "R/parts/fig2/taxon_level_da_n76.R",
   "R/parts/fig2/clade_summary_tests_n76.R",
   "R/parts/fig2/clade_fisher_figure_n76.R",
+  "R/parts/fig2/directional_fisher_robust167_n76.R",
   "R/parts/fig2/strain_model_refit_n76.R",
   "R/parts/fig2/figure2_n76_stats.R",
   "R/parts/fig2/figure2_n76.R",

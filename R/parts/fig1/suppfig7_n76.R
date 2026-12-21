@@ -1,5 +1,5 @@
 # =============================================================================
-# Supplementary Figure 7, replication of the read-level endpoints in three
+# Supplementary Figure 2, replication of the read-level endpoints in three
 # external COVID-19 cohorts (MetaPhlAn species profiles, no MAG catalogue)
 #
 #   a  per-cohort and pooled Hedges' g for the four read-level endpoints
@@ -118,15 +118,49 @@ long %>% group_by(metric, cohort, group) %>% summarise(med = median(value), .gro
   { for (i in seq_len(nrow(.))) say(sprintf("   %-26s %-30s control %6.2f  case %6.2f",
                                             .$metric[i], .$cohort[i], .$Control[i], .$Case[i])) }
 
+# Significance annotations. Within each cohort the patient and control arms are compared
+# (two-sided Wilcoxon rank-sum; * p < 0.05, ** p < 0.01, *** p < 0.001, ns not significant).
+# Across cohorts, each arm is compared among Discovery, China and Hong Kong (Kruskal-Wallis);
+# Luxembourg, a predominantly mild cohort, is shown but not included in that test.
+star <- function(p) ifelse(p < 0.001, "***", ifelse(p < 0.01, "**", ifelse(p < 0.05, "*", "ns")))
+fmt_p <- function(p) formatC(p, format = "g", digits = 2)
+rng <- long %>% group_by(metric) %>% summarise(lo = min(value), hi = max(value), .groups = "drop") %>%
+  mutate(span = hi - lo)
+sig <- long %>% group_by(metric, lab) %>%
+  summarise(p = wilcox.test(value[group == "Case"], value[group == "Control"])$p.value, .groups = "drop") %>%
+  left_join(rng, by = "metric") %>%
+  mutate(x = as.numeric(lab), y = hi + 0.04 * span, label = star(p))
+three <- c("Discovery_n76", "PRJEB43555_China_severity", "PRJNA624223_HongKong_baseline")
+kw <- long %>% filter(cohort %in% three) %>% group_by(metric) %>%
+  summarise(p_case = kruskal.test(value[group == "Case"] ~ cohort[group == "Case"])$p.value,
+            p_ctrl = kruskal.test(value[group == "Control"] ~ cohort[group == "Control"])$p.value,
+            .groups = "drop") %>%
+  left_join(rng, by = "metric") %>%
+  mutate(y = hi + 0.24 * span,
+         label = sprintf("Across Discovery, China, Hong Kong (Kruskal-Wallis):\npatients p = %s; controls p = %s",
+                         fmt_p(p_case), fmt_p(p_ctrl)))
+say(""); say("## b. annotated tests")
+for (i in seq_len(nrow(sig))) say(sprintf("   %-26s %-22s case vs control Wilcoxon p = %.2g (%s)",
+                                          sig$metric[i], gsub("\n.*", "", sig$lab[i]), sig$p[i], sig$label[i]))
+for (i in seq_len(nrow(kw))) say(sprintf("   %-26s Kruskal-Wallis (Discovery, China, Hong Kong): patients p = %.2g, controls p = %.2g",
+                                         kw$metric[i], kw$p_case[i], kw$p_ctrl[i]))
+
 pB <- ggplot(long, aes(lab, value, fill = group, colour = group)) +
   geom_boxplot(width = 0.6, alpha = 0.45, outlier.shape = NA, linewidth = 0.35,
                position = position_dodge(width = 0.7)) +
   geom_point(position = position_jitterdodge(jitter.width = 0.12, dodge.width = 0.7, seed = 42),
              size = 0.5, alpha = 0.55) +
+  geom_segment(data = sig, aes(x = x - 0.175, xend = x + 0.175, y = y, yend = y),
+               inherit.aes = FALSE, linewidth = 0.3, colour = "grey20") +
+  geom_text(data = sig, aes(x = x, y = y, label = label), inherit.aes = FALSE,
+            vjust = -0.25, size = 2.6, colour = "grey20") +
+  geom_text(data = kw, aes(x = 0.55, y = y, label = label), inherit.aes = FALSE,
+            hjust = 0, size = 2.1, lineheight = 0.95, colour = "grey25") +
   facet_wrap(~metric, scales = "free_y") +
+  scale_y_continuous(expand = expansion(mult = c(0.03, 0.2))) +
   scale_fill_manual(values = cols, name = NULL) + scale_colour_manual(values = cols, name = NULL) +
   labs(title = "Read-level endpoints by cohort",
-       subtitle = "MetaPhlAn 4.2.4 species profiles (mpa_vJan25); the MAG catalogue is not used here",
+       subtitle = "MetaPhlAn 4.2.4 species profiles (mpa_vJan25); the MAG catalogue is not used here\nBrackets: patients against controls within each cohort (Wilcoxon; * p < 0.05, ** p < 0.01, *** p < 0.001, ns not significant)",
        x = "Cohort (case / control)", y = NULL) +
   theme_bw(base_size = 8) +
   theme(panel.grid.minor = element_blank(), axis.text.x = element_text(size = 6.5, colour = "black"),
@@ -163,8 +197,62 @@ for (g in c("Case", "Control")) for (c in setdiff(unique(met$cohort), "Discovery
   say(sprintf("      %-7s vs %-30s health p = %-9.2g shannon p = %.2g", g, c,
               wilcox.test(a, b)$p.value, wilcox.test(as_, bs)$p.value))
 }
-say("   reading: the patient arms agree across hospitalised cohorts; the control arms do not,")
-say("   so the pooled estimate is diluted by comparator baseline, not by a discovery-side outlier.")
+say("   reading: the control arms differ across cohorts for both endpoints. The patient arms agree for")
+say("   Shannon diversity across Discovery, China and Hong Kong; for the health index the Discovery patients")
+say("   sit below the China patients only (see the cohort-to-cohort comparison below).")
+
+# ---- cohort-to-cohort comparison within each arm -----------------------------
+# Hedges' g folds the mean difference and the spread into one number, so panel a
+# cannot say whether the cohorts disagree in the patient arm, the control arm, or
+# both. Here each arm is compared across cohorts on the raw values. The tests are
+# rank-based (Kruskal-Wallis, then Holm-adjusted pairwise Wilcoxon), so they need
+# neither normality nor a covariate, and they are run separately within patients
+# and within controls. A non-significant result is not evidence of equivalence,
+# so every median carries a bootstrap 95% CI. "Three hospitalised cohorts" is
+# Discovery, China and Hong Kong; Luxembourg (predominantly mild) is shown apart.
+set.seed(20260101)
+boot_med_ci <- function(x, B = 5000) {
+  x <- x[!is.na(x)]
+  unname(quantile(replicate(B, median(sample(x, replace = TRUE))), c(0.025, 0.975)))
+}
+fp <- function(p) ifelse(p < 1e-15, "< 1e-15", sprintf("%.2g", p))
+cmp_metrics <- c(shannon_species = "Species Shannon diversity", health_index = "ZOE health index")
+cmp_sets <- list(`all four cohorts` = unique(met$cohort),
+                 `Discovery, China, Hong Kong` = c("Discovery_n76", "PRJEB43555_China_severity",
+                                                   "PRJNA624223_HongKong_baseline"))
+cmp_med <- list(); cmp_kw <- list(); cmp_pw <- list()
+for (m in names(cmp_metrics)) for (g in c("Case", "Control")) {
+  x <- met %>% filter(group == g, !is.na(.data[[m]]))
+  for (co in unique(x$cohort)) {
+    v <- x[[m]][x$cohort == co]; ci <- boot_med_ci(v)
+    cmp_med[[length(cmp_med) + 1]] <- tibble(metric = cmp_metrics[[m]], group = g, cohort = co,
+      n = length(v), median = median(v), ci_lo = ci[1], ci_hi = ci[2])
+  }
+  for (s in names(cmp_sets)) {
+    xs <- x %>% filter(cohort %in% cmp_sets[[s]]); xs$cohort <- droplevels(factor(xs$cohort))
+    kw <- kruskal.test(xs[[m]] ~ xs$cohort)
+    cmp_kw[[length(cmp_kw) + 1]] <- tibble(metric = cmp_metrics[[m]], group = g, cohorts = s,
+      kruskal_chi2 = unname(kw$statistic), df = unname(kw$parameter), p = kw$p.value)
+    if (s == "all four cohorts") {
+      pw <- pairwise.wilcox.test(xs[[m]], xs$cohort, p.adjust.method = "holm", exact = FALSE)$p.value
+      pw <- as.data.frame(as.table(pw)) %>% filter(!is.na(Freq)) %>%
+        transmute(metric = cmp_metrics[[m]], group = g, cohort_a = as.character(Var2),
+                  cohort_b = as.character(Var1), p_holm = Freq)
+      cmp_pw[[length(cmp_pw) + 1]] <- pw
+    }
+  }
+}
+cmp_med <- bind_rows(cmp_med); cmp_kw <- bind_rows(cmp_kw); cmp_pw <- bind_rows(cmp_pw)
+write_tsv(cmp_med, file.path(OUTDIR, "SuppFig7_cohort_medians_n76.tsv"))
+write_tsv(cmp_kw,  file.path(OUTDIR, "SuppFig7_cohort_kruskal_n76.tsv"))
+write_tsv(cmp_pw,  file.path(OUTDIR, "SuppFig7_cohort_pairwise_holm_n76.tsv"))
+say(""); say("## cohort-to-cohort comparison within each arm (rank-based; medians with bootstrap 95% CI)")
+for (i in seq_len(nrow(cmp_med))) with(cmp_med[i, ],
+  say(sprintf("   %-26s %-8s %-30s n = %3d  median %+.2f (%+.2f, %+.2f)", metric, group, cohort, n, median, ci_lo, ci_hi)))
+for (i in seq_len(nrow(cmp_kw))) with(cmp_kw[i, ],
+  say(sprintf("   Kruskal-Wallis  %-26s %-8s %-28s chi2 = %.1f, df = %d, p = %s", metric, group, cohorts, kruskal_chi2, df, fp(p))))
+for (i in seq_len(nrow(cmp_pw))) with(cmp_pw[i, ],
+  say(sprintf("   Holm pairwise   %-26s %-8s %-30s vs %-30s p = %s", metric, group, cohort_a, cohort_b, fp(p_holm))))
 
 # ---- severity trend, reported in the stats file only -------------------------
 sev <- read_tsv(file.path(EXT, "PRJEB43555_severity_trend.tsv"), show_col_types = FALSE)
@@ -173,13 +261,23 @@ for (i in seq_len(nrow(sev))) with(sev[i, ],
   say(sprintf("   %-32s n = %d  rho = %+.3f  p = %.3f  q = %.3f", metric, n, spearman_rho, p, q)))
 
 # ---- c. does the sequencing chemistry shift the profiles? -------------------
-# Patients were sequenced on MGI DNBSEQ and every control arm on Illumina. If
-# that split biased profiling, it would show first in how much of each library
-# MetaPhlAn can classify. It does not: the discovery arms sit together whichever
-# chemistry produced them.
-plat <- mm %>%
-  mutate(chem = ifelse(cohort == "Discovery_n76" & group == "Case", "MGI DNBSEQ", "Illumina"),
-         arm  = ifelse(cohort == "Discovery_n76",
+# Patients in this study were sequenced on MGI DNBSEQ and every UK control arm on
+# Illumina. If that split biased profiling, it would show first in how much of each
+# library MetaPhlAn can classify. It does not: the discovery arms sit together
+# whichever chemistry produced them. The platform of every external library is
+# taken from the ENA record (instrument_platform): China is BGISEQ-500, Hong Kong
+# and Luxembourg are Illumina.
+man <- read_tsv(file.path(dirname(EXT), "external_validation_manifest_214.tsv"), show_col_types = FALSE) %>%
+  transmute(cohort, donor, ena_platform = instrument_platform)
+plat <- mm %>% left_join(man, by = c("cohort", "donor")) %>%
+  mutate(chem = case_when(cohort == "Discovery_n76" & group == "Case" ~ "MGI DNBSEQ",
+                          cohort == "Discovery_n76" ~ "Illumina",
+                          ena_platform == "BGISEQ" ~ "BGISEQ-500",
+                          ena_platform == "ILLUMINA" ~ "Illumina",
+                          TRUE ~ NA_character_))
+stopifnot(!anyNA(plat$chem))
+plat <- plat %>%
+  mutate(arm  = ifelse(cohort == "Discovery_n76",
                        ifelse(group == "Case", "Discovery\ncases", paste0("Discovery\n", sub("UK ", "controls ", arm))),
                        paste0(coh_short[cohort], "\n", tolower(group))),
          arm  = factor(arm, unique(arm[order(cohort != "Discovery_n76", cohort, group)])))
@@ -199,9 +297,9 @@ pC <- ggplot(plat, aes(arm, classified_percent, fill = chem)) +
   geom_boxplot(width = 0.6, alpha = 0.55, outlier.shape = NA, linewidth = 0.35) +
   geom_point(position = position_jitter(width = 0.12, seed = 42), size = 0.5, alpha = 0.6,
              colour = "grey25") +
-  scale_fill_manual(values = c("MGI DNBSEQ" = "#E85D5D", "Illumina" = "#4C72B0"), name = NULL) +
+  scale_fill_manual(values = c("MGI DNBSEQ" = "#E85D5D", "BGISEQ-500" = "#E8A15D", "Illumina" = "#4C72B0"), name = NULL) +
   labs(title = "Sequencing chemistry does not shift how much of a library is classified",
-       subtitle = sprintf("Patients were sequenced on MGI DNBSEQ, every control arm on Illumina; within this study the two sit together (Wilcoxon p = %.2f)", wt$p.value),
+       subtitle = sprintf("This study: patients on MGI DNBSEQ, controls on Illumina (Wilcoxon p = %.2f).\nExternal cohorts: China on BGISEQ-500, Hong Kong and Luxembourg on Illumina", wt$p.value),
        x = NULL, y = "Reads classified (%)") +
   theme_bw(base_size = 8) +
   theme(panel.grid.minor = element_blank(), axis.text.x = element_text(size = 6, colour = "black"),
@@ -217,7 +315,7 @@ supp7 <- (pA + labs(tag = "a") + tag) / (pB + labs(tag = "b") + tag) /
   (pC + labs(tag = "c") + tag) +
   plot_layout(heights = c(1.25, 1, 0.75)) +
   plot_annotation(
-    title = "Replication of the read-level endpoints\nin three external COVID-19 cohorts",
+    title = "Multi-cohort replication of community dysbiosis\nand sequencing-chemistry controls",
     theme = theme(plot.title = element_text(face = "bold", size = 10)))
 # Scaled by 0.880 to fit A4 portrait; the aspect ratio is
 # unchanged, so no panel is stretched relative to the others.
