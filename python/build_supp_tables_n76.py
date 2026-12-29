@@ -45,7 +45,7 @@ TABLES = {
         ("Novelty", "novel/all_MAGs_novelty_n76.csv",
          "Species-level assignment status for every MAG"),
         ("Novel_candidates", "novel/novel_MAGs_n76.csv",
-         "The 20 putative novel species"),
+         "The 21 putative novel species"),
         ("GUNC", "novel/gunc_584_annotated.csv",
          "GUNC chimerism assessment per MAG"),
     ],
