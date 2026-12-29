@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Supplementary Table S7: donor and sample characteristics, patients and controls.
+"""Donor and sample characteristics, patients and controls: three sheets of Supplementary Table S1.
+
+Run after build_supp_tables_n76.py, which writes the rest of Supplementary Table S1. This
+script adds Donor_summary, Donor_characteristics and Donor_notes directly after the Cover
+sheet and lists them on it; rerunning it replaces those sheets rather than duplicating them.
 
 Patient fields are those released by the tissue bank (Clinical_metadata_COVID.xlsx).
 Control fields are those in the source studies: age, sex and BMI exist only for the
@@ -9,10 +13,12 @@ not carried into this public table; collection is given by year and month.
 """
 import os
 import pandas as pd
+from openpyxl import load_workbook
 
 BASE = os.environ.get("COVID_MAG_BASE", os.getcwd())
 N76 = os.path.join(BASE, "result2/n76")
-OUT = os.path.join(N76, "supp_tables", "Supplementary_Table_S7_Donor_and_sample_characteristics.xlsx")
+OUT = os.path.join(N76, "supp_tables", "Supplementary_Table_S1_Cohort_sequencing_and_robustness.xlsx")
+SHEETS = ["Donor_summary", "Donor_characteristics", "Donor_notes"]
 NR = "not recorded"
 
 pat = pd.read_excel(os.path.join(N76, "supp_tables/Clinical_metadata_COVID.xlsx"))
@@ -84,15 +90,34 @@ notes = pd.DataFrame({"Note": [
     "Samples were frozen at -80 C within one hour of receipt at the tissue bank under its standard operating procedure.",
     "COVID-19 severity, antibiotic exposure and other medication are not recorded for the patients.",
     "Control age, sex and BMI exist only for the 22 PREDICT 1 donors (curatedMetagenomicData, AsnicarF_2021). The 16 Sanger and Cardiff donors have no donor metadata in their ENA records.",
-    "Sequencing sample IDs match the donor column of Supplementary Table S1.",
+    "Sequencing sample IDs match the donor column of the Donor_depth sheet.",
 ]})
-cover = pd.DataFrame([
-    {"Sheet": "Summary", "Contents": "Side-by-side summary by group", "Rows": len(summary)},
-    {"Sheet": "Per_donor", "Contents": "Characteristics of all 76 donors", "Rows": len(per_donor)},
-    {"Sheet": "Notes", "Contents": "Sources and availability", "Rows": len(notes)}])
-with pd.ExcelWriter(OUT, engine="openpyxl") as xl:
-    cover.to_excel(xl, sheet_name="Cover", index=False)
-    summary.to_excel(xl, sheet_name="Summary", index=False)
-    per_donor.to_excel(xl, sheet_name="Per_donor", index=False)
-    notes.to_excel(xl, sheet_name="Notes", index=False)
-print(summary.to_string()); print(OUT)
+SRC = "supp_tables/Clinical_metadata_COVID.xlsx; control_expansion/UK_healthy_22_AsnicarF2021.csv"
+cover_rows = [
+    ("Donor_summary", "Donor and sample characteristics, summary by group", SRC, summary),
+    ("Donor_characteristics", "Donor and sample characteristics of all 76 donors", SRC, per_donor),
+    ("Donor_notes", "Sources and availability of donor characteristics", "build_supp_table_S7_n76.py", notes)]
+
+if not os.path.exists(OUT):
+    raise SystemExit("Run build_supp_tables_n76.py first: %s is missing" % OUT)
+with pd.ExcelWriter(OUT, engine="openpyxl", mode="a", if_sheet_exists="replace") as xl:
+    summary.to_excel(xl, sheet_name="Donor_summary", index=False)
+    per_donor.to_excel(xl, sheet_name="Donor_characteristics", index=False)
+    notes.to_excel(xl, sheet_name="Donor_notes", index=False)
+
+wb = load_workbook(OUT)
+assert wb.sheetnames[0] == "Cover", wb.sheetnames
+rest = [ws for ws in wb.worksheets if ws.title not in ["Cover"] + SHEETS]
+wb._sheets = [wb["Cover"]] + [wb[n] for n in SHEETS] + rest
+cov = wb["Cover"]
+assert [c.value for c in cov[1]][:5] == ["Sheet", "Contents", "Source file", "Rows", "Columns"]
+for r in range(cov.max_row, 1, -1):
+    if cov.cell(r, 1).value in SHEETS:
+        cov.delete_rows(r)
+cov.insert_rows(2, amount=len(cover_rows))
+for k, (sheet, desc, src, df) in enumerate(cover_rows, 2):
+    for col, val in enumerate([sheet, desc, src, len(df), df.shape[1]], 1):
+        cov.cell(k, col, val)
+wb.active = 0
+wb.save(OUT)
+print(summary.to_string()); print(OUT, wb.sheetnames)

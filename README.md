@@ -4,7 +4,7 @@ Analysis code for a 76-donor, 584-MAG study: 38 SARS-CoV-2 patients against 38
 pre-pandemic controls drawn from three independent European cohorts.
 
 **Code only.** No data is tracked here. Inputs, serialised R objects and result
-tables are deposited on Zenodo (`10.5281/zenodo.19859581`); raw reads and the
+tables are deposited on Zenodo (`10.5281/zenodo.25520324`); raw reads and the
 MAG catalogue are in SRA under `PRJNA1457742`.
 
 ## Running it
@@ -38,7 +38,7 @@ were written as standalone scripts and reuse short names such as `pA` and
 | `R/figure1.R` … `figure4.R` | the four entry points |
 | `R/config.R`, `R/common.R` | paths, and the shared transparent-canvas theme |
 | `R/parts/fig1` … `fig4` | the analysis steps each figure runs |
-| `python/` | supplementary-table assembly (Tables S1 to S6, and the donor and sample characteristics of Table S7), the KEGG module builder, the genome trait builder, the MICOM collector, and the two HMP2 external-validation tests |
+| `python/` | supplementary-table assembly (Tables S1 to S6; `build_supp_table_S7_n76.py` adds three donor and sample characteristics sheets to Table S1 and runs after `build_supp_tables_n76.py`), the KEGG module builder, the genome trait builder, the MICOM collector, and the two HMP2 external-validation tests |
 | `metabolic_support/` | the support graph behind the acid-requirement row of Figure 4e, the genome trait calls, and their tests |
 
 
