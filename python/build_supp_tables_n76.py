@@ -24,7 +24,7 @@ import sys
 
 import pandas as pd
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.environ.get("COVID_MAG_BASE", os.getcwd())
 N76 = os.path.join(BASE, "result2/n76")
 
 # (sheet name, path relative to result2/n76, one-line description)
@@ -253,7 +253,7 @@ def strip_paths(df):
     joins still work; the directory is private and is dropped.
     """
     for col in df.columns:
-        if df[col].dtype == object:
+        if df[col].dtype == object or pd.api.types.is_string_dtype(df[col].dtype):
             df[col] = df[col].map(
                 lambda v: os.path.basename(v.rstrip("/\\"))
                 if isinstance(v, str) and ABS_PATH.match(v) else v)
