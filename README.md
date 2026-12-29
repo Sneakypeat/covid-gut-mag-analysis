@@ -4,7 +4,7 @@ Analysis code for a 76-donor, 584-MAG study: 38 SARS-CoV-2 patients against 38
 pre-pandemic controls drawn from three independent European cohorts.
 
 **Code only.** No data is tracked here. Inputs, serialised R objects and result
-tables are deposited on Zenodo (`10.5281/zenodo.25520324`); raw reads and the
+tables are deposited on Zenodo (`10.5281/zenodo.25749321`); raw reads and the
 MAG catalogue are in SRA under `PRJNA1457742`.
 
 ## Running it
